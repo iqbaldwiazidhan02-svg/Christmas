@@ -18,21 +18,95 @@ button:focus-visible{outline:2px solid #ffe2a0;outline-offset:-4px}
 #bar{display:flex;gap:8px;align-items:center;height:32px;padding:0 14px;color:#8d9bb5;white-space:nowrap}
 #bar i{width:9px;height:9px;border-radius:50%;background:#ff5f57}#bar i+i{background:#febc2e}#bar i+i+i{background:#28c840}
 #bar b{font-weight:400;color:#c3cfe6;margin-left:6px}#stat{margin-left:auto}
-#view{position:absolute;top:32px;left:0;right:0;bottom:0;overflow:hidden;-webkit-mask:linear-gradient(transparent,#000 22%,#000 70%,transparent);mask:linear-gradient(transparent,#000 22%,#000 70%,transparent)}
-#lines{will-change:transform}
-#lines div{height:18px;white-space:pre;padding-right:14px}
-#lines div.on{background:#182544}
-#lines s{display:inline-block;width:44px;padding-right:14px;text-align:right;text-decoration:none;color:#4d5c7a}
-#lines .k{color:#c792ea}#lines .n{color:#f6a56b}#lines .q{color:#a5d98a}#lines .c{color:#64759a}#lines .f{color:#7fb4ff}
-@media(min-width:900px){#code{font-size:14px;line-height:21px}#lines div{height:21px}}
+#view{position:absolute;top:32px;left:0;right:0;bottom:0;overflow:hidden;-webkit-mask:linear-gradient(transparent,#000 25%,#000 75%,transparent);mask:linear-gradient(transparent,#000 25%,#000 75%,transparent)}
+#lines{will-change:transform;padding:0 16px}
+#lines div{padding:5px 0;text-align:center;font:600 16px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#4d5c7a;transition:color .4s,transform .4s}
+#lines div.on{color:#ffe2a0;transform:scale(1.08);text-shadow:0 0 14px rgba(255,200,90,.45)}
+#lines div.done{color:#7a88a6}
+@media(min-width:900px){#lines div{font-size:20px}}
 </style>
 </head>
 <body>
 <canvas id="c" tabindex="0" role="img" aria-label="Pohon Natal berputar dari huruf ASCII"></canvas>
 <p id="hint">Geser untuk memutar, ketuk untuk mengulang</p>
-<div id="code" aria-hidden="true"><div id="bar"><i></i><i></i><i></i><b>pohon_natal.js</b><span id="stat">siap</span></div><div id="view"><div id="lines"></div></div></div>
+<div id="code" aria-hidden="true"><div id="bar"><i></i><i></i><i></i><b>lirik.lrc</b><span id="stat">0:00</span></div><div id="view"><div id="lines"></div></div></div>
 <button id="mute" hidden>Musik: nyala</button>
 <button id="open">[ Ketuk untuk membuka ]</button>
+<!-- LIRIK LAGU: tempel lirik di bawah, satu baris per baris lagu.
+     Format: [menit:detik] teks  -> baris menyala pas detik itu di lagu.
+     Lirik bertanda waktu bisa dicari di lrclib.net (bagian "Synced lyrics"), tinggal salin-tempel.
+     Kalau tanpa tanda waktu, baris dibagi rata sepanjang lagu. -->
+<script type="text/plain" id="lirik">
+[00:00.00] ♪ ♪ ♪
+[00:17.95] Last Christmas
+[00:18.88] I gave you my heart
+[00:21.95] But the very next day you gave it away
+[00:27.08] This year
+[00:28.01] To save me from tears
+[00:31.22] I'll give it to someone special
+[00:35.92] Last Christmas
+[00:36.85] I gave you my heart
+[00:39.93] But the very next day you gave it away
+[00:45.68] This year
+[00:46.61] To save me from tears
+[00:49.23] I'll give it to someone special
+[01:12.50] Once bitten and twice shy
+[01:16.62] I keep my distance
+[01:18.42] But you still catch my eye
+[01:21.53] Tell me, baby
+[01:22.92] Do you recognize me?
+[01:25.88] Well, it's been a year
+[01:27.99] It doesn't surprise me
+[01:30.42] Merry Christmas
+[01:30.88] I wrapped it up and sent it
+[01:34.75] With a note saying "I love you"
+[01:37.51] I meant it
+[01:38.99] Now I know what a fool I've been
+[01:42.73] But if you kissed me now
+[01:45.15] I know you'd fool me again
+[01:47.87] Last Christmas
+[01:48.80] I gave you my heart
+[01:52.16] But the very next day you gave it away
+[01:57.15] This year
+[01:58.08] To save me from tears
+[02:01.13] I'll give it to someone special
+[02:05.85] Last Christmas
+[02:06.78] I gave you my heart
+[02:09.74] But the very next day you gave it away
+[02:14.70] This year
+[02:15.63] To save me from tears
+[02:19.06] I'll give it to someone special
+[02:27.82] Oh, oh, baby
+[02:42.48] A crowded room
+[02:43.87] Friends with tired eyes
+[02:46.75] I'm hiding from you
+[02:48.56] And your soul of ice
+[02:51.31] My god, I thought you were someone to rely on
+[02:55.43] Me? I guess I was a shoulder to cry on
+[02:59.51] A face on a lover with a fire in his heart
+[03:04.07] A man under cover, but you tore me apart
+[03:13.69] Now I've found a real love. You'll never fool me again
+[03:17.79] Last Christmas
+[03:18.72] I gave you my heart
+[03:21.72] But the very next day you gave it away
+[03:26.83] This year
+[03:27.76] To save me from tears
+[03:30.98] I'll give it to someone special
+[03:35.85] Last Christmas
+[03:36.65] I gave you my heart
+[03:40.94] But the very next day you gave it away
+[03:45.40] This year
+[03:46.31] To save me from tears
+[03:48.89] I'll give it to someone special
+[03:53.92] A face on a lover with a fire in his heart
+[03:57.74] I gave you my heart
+[03:59.78] A man under cover, but you tore him apart
+[04:05.45] Maybe next year I'll give it to someone—
+[04:09.62] I'll give it to someone special
+[04:12.40] Special
+[04:16.61] Someone
+[04:18.82] Someone
+</script>
 <script id="src">
 // Musik: taruh file lagu di folder yang sama dengan index.html, beri nama lagu.mp4 (video) atau lagu.mp3
 // Dari video hanya suaranya yang diputar. Nama-nama lain di bawah ini juga dicoba satu per satu
@@ -289,38 +363,32 @@ function render(t) {
   hint.style.opacity = t > 24 && t < 32 ? 1 : 0;
 }
 
-// ---------- panel kode berjalan ----------
-const src = document.getElementById('src').textContent.trim().split('\n');
+// ---------- panel lirik ----------
 const lines = document.getElementById('lines'), view = document.getElementById('view'), stat = document.getElementById('stat');
 const esc = v => v.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-const RULE = /(\/\/.*$)|('[^']*'|`[^`]*`)|\b(const|let|for|of|if|else|return|function|new|continue|break)\b|\b(\d+\.?\d*|\.\d+)\b|([A-Za-z_]\w*)(?=\()/g;
-function paint(v) {
-  let html = '', at = 0;
-  for (const m of v.matchAll(RULE)) {
-    html += esc(v.slice(at, m.index)) + `<span class="${m[1] ? 'c' : m[2] ? 'q' : m[3] ? 'k' : m[4] ? 'n' : 'f'}">${esc(m[0])}</span>`;
-    at = m.index + m[0].length;
-  }
-  return html + esc(v.slice(at));
-}
-lines.innerHTML = src.map((v,i) => `<div><s>${i+1}</s>${paint(v)}</div>`).join('');
-const rowsEl = lines.children, find = v => src.findIndex(l => l.startsWith(v));
-// baris yang disorot mengikuti bagian pohon yang sedang dibuat: [jam pohon, baris]
-const CUE = [[0,find('// ---------- titik')],[.6,find('// daun')],[5.2,find('// batang')],[5.5,find('// pita emas')],[7.3,find('// bola hias')],[9,find('// lampu kelap')],[9.6,find('// kado')],[11,find('// bintang lima')],[11.4,find('// kado')],[14,find('const sky')]].sort((a,b) => a[1]-b[1]).filter((c,i,a) => !i || c[0] > a[i-1][0]);
-let on = -1, scroll = 0, shownAt = 0;
+// baca lirik: [menit:detik] teks
+const LYR = document.getElementById('lirik').textContent.split('\n').map(v => v.trim()).filter(Boolean).map(v => {
+  const m = v.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
+  return m ? {at: +m[1]*60 + +m[2], text: m[3] || '♪'} : {at: null, text: v};
+});
+const timed = LYR.length && LYR.every(l => l.at !== null);
+lines.innerHTML = LYR.map(l => `<div>${esc(l.text)}</div>`).join('');
+const rowsEl = lines.children, mmss = v => Math.floor(v/60) + ':' + String(Math.floor(v%60)).padStart(2,'0');
+let on = -2, scroll = 0, shownAt = -1;
 function code(t, dt) {
-  const bt = t*SPEED, end = CUE[CUE.length-1];
-  let want = end[1] + (bt - end[0])/SPEED*2.2; // sesudah pohon jadi, kode terus berjalan
-  for (let i = 1; i < CUE.length; i++) if (bt < CUE[i][0]) {
-    const [a,x] = CUE[i-1], [b,y] = CUE[i]; want = x + (y-x)*Math.max(0, bt-a)/(b-a); break;
+  if (!LYR.length) return;
+  const now = song.currentTime || 0, total = isFinite(song.duration) ? song.duration : 0;
+  let k = -1;
+  if (timed) { for (let i = 0; i < LYR.length; i++) if (now + .15 >= LYR[i].at) k = i; }
+  else if (total) k = Math.min(LYR.length - 1, Math.floor(now / total * LYR.length));
+  if (k !== on) {
+    for (let i = 0; i < rowsEl.length; i++) rowsEl[i].className = i === k ? 'on' : i < k ? 'done' : '';
+    on = k;
   }
-  const k = Math.floor(want) % src.length;
-  if (k !== on) { if (on >= 0) rowsEl[on].className = ''; rowsEl[k].className = 'on'; on = k; }
-  const lh = rowsEl[0].offsetHeight, goal = k*lh - view.clientHeight*.42;
+  const row = rowsEl[Math.max(0, k)], goal = row.offsetTop + row.offsetHeight/2 - view.clientHeight*.5;
   scroll += (goal - scroll)*Math.min(1, dt*5);
   lines.style.transform = `translate3d(0,${-scroll}px,0)`;
-  if (opened && t - shownAt > .25 || t < shownAt) {
-    shownAt = t; stat.textContent = `berjalan · ${shown.toLocaleString('id-ID')} huruf`;
-  }
+  if (Math.floor(now) !== shownAt) { shownAt = Math.floor(now); stat.textContent = mmss(now) + (total ? ' / ' + mmss(total) : ''); }
 }
 
 // ---------- waktu dan sentuhan ----------
