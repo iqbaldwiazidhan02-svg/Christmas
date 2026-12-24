@@ -28,7 +28,7 @@ button:focus-visible{outline:2px solid #ffe2a0;outline-offset:-4px}
 </head>
 <body>
 <canvas id="c" tabindex="0" role="img" aria-label="Pohon Natal berputar dari huruf ASCII"></canvas>
-<p id="hint">Geser untuk memutar, ketuk untuk mengulang</p>
+<p id="hint">Ketuk langit untuk memanggil Santa, geser untuk memutar</p>
 <div id="code" aria-hidden="true"><div id="bar"><i></i><i></i><i></i><b>lirik.lrc</b><span id="stat">0:00</span></div><div id="view"><div id="lines"></div></div></div>
 <button id="mute" hidden>Musik: nyala</button>
 <button id="open">[ Ketuk untuk membuka ]</button>
@@ -281,6 +281,62 @@ function snow(front) {
   g.globalAlpha = 1;
 }
 
+// ---------- Santa terbang (ketuk layar) ----------
+// gambar huruf dan warnanya: r merah, w putih, k kulit, y emas, b cokelat, a tanduk, n hidung merah
+const SLEIGH = [
+  ['    _*_                  \\/\\/       \\/\\/ ', '    rwr                  aaaa       aaaa '],
+  ['   /___\\              ___(o>      ___(o> ', '   rrrrr              bbbbbn      bbbbbn '],
+  ['  _(o.o)__  _________/###/ ______/###/   ', '  rkkkkkrr  yyyyyyyyybbbbb yyyyyybbbbb   '],
+  [' \\_\\__=__/_/         /|  /|      /|  /|  ', ' rrrrryrrrrr         bb  bb      bb  bb  '],
+  ['  `-------\'                              ', '  yyyyyyyyy                              ']];
+const SCOL = {r:'#ff4d5e', w:'#ffffff', k:'#ffd2b0', y:'#ffcf5a', b:'#c08a5a', a:'#e8c79a', n:'#ff2b3d'};
+const santas = []; let calledSanta = false;
+function callSanta(y) {
+  calledSanta = true;
+  if (santas.length > 5) santas.shift();
+  santas.push({at: clock, y: Math.max(.08, Math.min(.5, y/H)), wob: Math.random()*TAU});
+}
+function santa() {
+  const fs = Math.max(11, ch*2.1);
+  g.font = `bold ${fs}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+  const cwid = g.measureText('M').width, artW = SLEIGH[0][0].length*cwid, DUR = 5.5;
+  for (let i = santas.length - 1; i >= 0; i--) {
+    const s = santas[i], a = (clock - s.at)/DUR;
+    if (a > 1) { santas.splice(i, 1); continue; }
+    const x = -artW + (W + artW*1.6)*a, y0 = s.y*H - a*H*.06;
+    const y = y0 + Math.sin(a*TAU*1.5 + s.wob)*fs*.8;
+    // jejak bintang di belakang kereta
+    g.fillStyle = '#ffe2a0';
+    for (let k = 1; k < 26; k++) {
+      const b = a - k*.012; if (b < 0) break;
+      const tx = -artW + (W + artW*1.6)*b, ty = s.y*H - b*H*.06 + Math.sin(b*TAU*1.5 + s.wob)*fs*.8 + fs*1.2;
+      g.globalAlpha = (1 - k/26)*.85*(.6 + .4*Math.sin(clock*20 + k));
+      g.fillText('*+.'[k%3], tx + cwid*2 + Math.sin(k*7.3)*fs*.4, ty + Math.cos(k*5.1)*fs*.4);
+    }
+    g.globalAlpha = 1;
+    for (let r = 0; r < SLEIGH.length; r++) {
+      const [txt, col] = SLEIGH[r];
+      for (let c = 0; c < txt.length; c++) {
+        if (txt[c] === ' ') continue;
+        g.fillStyle = SCOL[col[c]] || '#ffffff';
+        g.fillText(txt[c], x + c*cwid, y + (r - 2)*fs*1.05);
+      }
+    }
+    // hidung rusa depan berkedip
+    const nose = SLEIGH[1][0].lastIndexOf('>');
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = .5 + .5*Math.sin(clock*9);
+    g.drawImage(glow, x + nose*cwid - fs, y - fs*1.05 - fs, fs*2.4, fs*2);
+    g.globalCompositeOperation = 'source-over';
+    if (a > .25 && a < .75) {
+      g.globalAlpha = Math.min(1, (a - .25)*8, (.75 - a)*8);
+      g.fillStyle = '#ffffff'; g.font = `bold ${fs*1.1}px ${FONT}`;
+      g.fillText('Ho Ho Ho!', x + cwid*2, y - fs*3.4);
+      g.font = `bold ${fs}px ${FONT}`;
+    }
+    g.globalAlpha = 1;
+  }
+}
+
 // ---------- gambar satu frame ----------
 // kado jatuh dari atas, lalu memantul dua kali: detik sejak muncul -> tinggi di atas lantai
 function drop(a) {
@@ -357,10 +413,11 @@ function render(t) {
     }
   }
   g.globalCompositeOperation = 'source-over';
+  santa();
   snow(1);
 
   g.globalAlpha = 1;
-  hint.style.opacity = t > 24 && t < 32 ? 1 : 0;
+  hint.style.opacity = t > 8 && !calledSanta ? 1 : 0;
 }
 
 // ---------- panel lirik ----------
@@ -410,10 +467,11 @@ cv.addEventListener('pointermove', e => {
   moved += Math.abs(dx); ang += dx*.009; vel = Math.max(-6, Math.min(6, dx*.009/dt));
   down = {x:e.clientX, at:e.timeStamp};
 });
-cv.addEventListener('pointerup', () => { if (down && moved < 6) { vel = SPIN; replay(); } down = null; });
+cv.addEventListener('pointerup', e => { if (down && moved < 6) { vel = SPIN; callSanta(e.clientY); } down = null; });
 cv.addEventListener('pointercancel', () => { down = null; });
 cv.addEventListener('keydown', e => {
-  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); replay(); }
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); callSanta(H*(.12 + Math.random()*.3)); }
+  if (e.key === 'r' || e.key === 'R') replay();
   if (e.key === 'ArrowLeft') vel = -2.5;
   if (e.key === 'ArrowRight') vel = 2.5;
 });
