@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pohon Natal ASCII</title>
+<style>
+html{--code:32vh;--code:32dvh}
+html,body{margin:0;height:100%;background:#060b15;overflow:hidden}
+canvas{display:block;width:100vw;height:calc(100% - var(--code));touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+p{position:fixed;left:0;right:0;bottom:calc(var(--code) + 8px);margin:0;text-align:center;font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#8d9bb5;pointer-events:none;opacity:0;transition:opacity 1s}
+#open{position:fixed;inset:0;z-index:2;width:100%;padding:0 0 var(--code);border:0;background:none;color:#ffe2a0;font:600 18px/1.5 ui-monospace,Menlo,Consolas,monospace;cursor:pointer;transition:opacity .6s}
+#open.off{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .6s,visibility 0s .6s}
+#mute{position:fixed;top:12px;right:12px;min-height:44px;padding:0 14px;border:0;background:none;color:#8d9bb5;font:14px ui-monospace,Menlo,Consolas,monospace;cursor:pointer}
+button:focus-visible{outline:2px solid #ffe2a0;outline-offset:-4px}
+#code{position:fixed;left:0;right:0;bottom:0;height:var(--code);background:#0a111f;border-top:1px solid #1b2740;font:12px/18px ui-monospace,Menlo,Consolas,monospace;color:#c3cfe6;overflow:hidden}
+#bar{display:flex;gap:8px;align-items:center;height:32px;padding:0 14px;color:#8d9bb5;white-space:nowrap}
+#bar i{width:9px;height:9px;border-radius:50%;background:#ff5f57}#bar i+i{background:#febc2e}#bar i+i+i{background:#28c840}
+#bar b{font-weight:400;color:#c3cfe6;margin-left:6px}#stat{margin-left:auto}
+#view{position:absolute;top:32px;left:0;right:0;bottom:0;overflow:hidden;-webkit-mask:linear-gradient(transparent,#000 22%,#000 70%,transparent);mask:linear-gradient(transparent,#000 22%,#000 70%,transparent)}
+#lines{will-change:transform}
+#lines div{height:18px;white-space:pre;padding-right:14px}
+#lines div.on{background:#182544}
+#lines s{display:inline-block;width:44px;padding-right:14px;text-align:right;text-decoration:none;color:#4d5c7a}
+#lines .k{color:#c792ea}#lines .n{color:#f6a56b}#lines .q{color:#a5d98a}#lines .c{color:#64759a}#lines .f{color:#7fb4ff}
+@media(min-width:900px){#code{font-size:14px;line-height:21px}#lines div{height:21px}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" role="img" aria-label="Pohon Natal berputar dari huruf ASCII"></canvas>
+<p id="hint">Geser untuk memutar, ketuk untuk mengulang</p>
+<div id="code" aria-hidden="true"><div id="bar"><i></i><i></i><i></i><b>pohon_natal.js</b><span id="stat">siap</span></div><div id="view"><div id="lines"></div></div></div>
+<button id="mute" hidden>Musik: nyala</button>
+<button id="open">[ Ketuk untuk membuka ]</button>
+<script id="src">
+// Musik: taruh file lagu di folder yang sama dengan index.html, beri nama lagu.mp4 (video) atau lagu.mp3
+// Dari video hanya suaranya yang diputar. Nama-nama lain di bawah ini juga dicoba satu per satu
+const SONGS = ['lagu.mp4', 'lagu.mp4.mp4', 'Wham_-_Last_Christmas_Lyrics.mp4', 'Wham - Last Christmas Lyrics.mp4',
+  'Wham! - Last Christmas (Lyrics).mp4', 'Wham! - Last Christmas Lyrics.mp4', 'lagu.mp3', 'lagu.mp3.mp3'];
+const SONG_START = 0; // mulai dari detik ke berapa
+// Kecepatan pohon terbentuk: makin kecil makin pelan
+const SPEED = .65;
+// Kecepatan pohon berputar: makin kecil makin pelan
+const SPIN = .2;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const hint = document.getElementById('hint');
+const still = false; // animasi baru jalan setelah layar diketuk
+const TAU = Math.PI * 2, FONT = 'ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace';
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+// ---------- warna dan huruf ----------
+const COL = [[52,168,83],[38,140,66],[132,86,50],[240,178,62],[232,44,58],[205,214,232],[72,98,245],[255,226,130],[255,255,255]];
+const [LEAF, LEAF2, WOOD, GOLD, RED, SILVER, BLUE, LIGHT, WHITE] = COL.keys();
+const CH = '%&$ox0v#@*+=';
+const SET = { leaf:[0,1,2,3,4,5,6,0,1], wood:[7,0,11], gold:[8,3,8,5], ball:[7,8,1,0], light:[9,3], star:[7,8], box:[0,4,1,7], ribbon:[3,8] };
+const LV = 8;
+
+// ---------- titik-titik 3D ----------
+const P = [];
+const add = (x,y,z,nx,ny,nz,col,set,birth,glow,gift) => P.push({x,y,z,nx,ny,nz,col,ch:set[rnd()*set.length|0],birth,glow:glow||0,gift});
+// siluet pohon: kerucut dengan tingkatan dahan yang halus
+const env = y => .37 * Math.pow(1 - y, .88) * (.93 + .1 * (1 - (y * 7.5) % 1)) + .006;
+
+// daun: padat di bawah, mengerucut ke puncak
+for (let i = 0; i < 15000; i++) {
+  const y = 1 - Math.sqrt(rnd()), a = rnd() * TAU, d = .9 + .1 * rnd(), r = env(y) * d;
+  const j = rnd() * .7 - .35;
+  add(Math.cos(a)*r, y + (rnd()-.5)*.014, Math.sin(a)*r, Math.cos(a+j)*.92, .38, Math.sin(a+j)*.92, rnd() < .6 ? LEAF : LEAF2, SET.leaf, .4 + y*4.6);
+}
+// batang
+for (let i = 0; i < 1200; i++) {
+  const a = rnd()*TAU;
+  add(Math.cos(a)*.045, -.12 + rnd()*.15, Math.sin(a)*.045, Math.cos(a), 0, Math.sin(a), WOOD, SET.wood, rnd()*.4);
+}
+// pita emas melilit dari atas ke bawah
+for (let i = 0; i < 3600; i++) {
+  const u = i/3600, a = u*TAU*4.6 + .9, y = .06 + .87*(1 - Math.pow(1-u, 1.35)) - .016*Math.abs(Math.sin(a*2.5)), r = env(y) + .014;
+  add(Math.cos(a)*r, y + (rnd()-.5)*.013, Math.sin(a)*r, Math.cos(a), .3, Math.sin(a), GOLD, SET.gold, 7.6 - 2.2*u);
+}
+// bola hias merah, emas dan perak
+for (let k = 0; k < 38; k++) {
+  const y = .04 + .84*(1 - Math.sqrt(1 - (k+.5)/38)), a = k*2.39996, R = .031*(1 - .3*y), r = env(y) + .008;
+  const col = k%5 === 4 ? SILVER : k%4 === 1 ? GOLD : RED, b = 7.2 + rnd()*2;
+  for (let j = 0; j < 90; j++) {
+    const h = 1 - 2*(j+.5)/90, w = Math.sqrt(1-h*h), q = j*2.39996, nx = Math.cos(q)*w, nz = Math.sin(q)*w;
+    add(Math.cos(a)*r + nx*R, y + h*R, Math.sin(a)*r + nz*R, nx, h, nz, col, SET.ball, b);
+  }
+}
+// lampu kelap-kelip di ujung dahan
+for (let k = 0; k < 150; k++) {
+  const y = (1 - Math.sqrt(rnd()))*.96, a = rnd()*TAU, r = env(y) + .022;
+  add(Math.cos(a)*r, y, Math.sin(a)*r, Math.cos(a), .3, Math.sin(a), [LIGHT,LIGHT,WHITE,RED,BLUE][k%5], SET.light, 9 + rnd()*2, 1 + rnd()*TAU);
+}
+// bintang lima sudut, sedikit tebal
+for (let i = 0; i < 2600; i++) {
+  const a = rnd()*TAU, s = ((a/TAU*5)%1), m = Math.abs(s-.5)*2, R = .03 + .042*m*m, r = R*Math.sqrt(rnd());
+  add(Math.sin(a)*r, 1.045 + Math.cos(a)*r, (rnd()-.5)*.045*(1 - r/R*.7), 0, .5, 1, LIGHT, SET.star, 11 + rnd()*.4, -1);
+}
+// kado: sudut, jarak, lebar, tinggi, putaran, warna, pita
+[[.3,.4,.13,.13,.4,RED,GOLD],[1.4,.42,.11,.17,.9,BLUE,GOLD],[2.5,.4,.14,.11,.2,SILVER,RED],[3.5,.42,.12,.14,1.1,RED,SILVER],[4.5,.4,.12,.12,.6,BLUE,SILVER],[5.45,.42,.12,.16,.3,RED,GOLD]].forEach(([a,d,w,h,rot,col,rib],k) => {
+  const cx = Math.cos(a)*d, cz = Math.sin(a)*d, c = Math.cos(rot), s = Math.sin(rot);
+  for (let i = 0; i < 1500; i++) {
+    const f = rnd()*5|0, p = rnd()-.5, q = rnd()-.5;
+    let x,y,z,nx=0,ny=0,nz=0;
+    if (f === 4) { x = p; y = 1; z = q; ny = 1; }
+    else { y = q+.5; const o = f&1 ? .5 : -.5; if (f < 2) { x = o; z = p; nx = o*2; } else { z = o; x = p; nz = o*2; } }
+    const on = Math.abs(p) < .1 || (f === 4 && Math.abs(q) < .1);
+    add(cx + (x*c - z*s)*w, -.12 + y*h, cz + (x*s + z*c)*w, nx*c - nz*s, ny, nx*s + nz*c, on ? rib : col, on ? SET.ribbon : SET.box, 11.4 + k*.42, 0, k + 1);
+  }
+  for (let i = 0; i < 160; i++) { // simpul pita
+    const q = rnd()*TAU, v = Math.sin(q*2)*.045;
+    add(cx + Math.cos(q)*Math.abs(v), -.12 + h + .012 + Math.abs(v)*.5*rnd(), cz + Math.sin(q)*Math.abs(v), 0, 1, 0, rib, SET.ribbon, 11.4 + k*.42, 0, k + 1);
+  }
+});
+
+const sky = Array.from({length:170}, () => ({x:rnd(), y:rnd(), p:rnd()*TAU, s:.6 + rnd()*2, k:rnd()}));
+const floor = Array.from({length:420}, () => { const a = rnd()*TAU, r = Math.sqrt(rnd())*1.5; return [Math.cos(a)*r, Math.sin(a)*r]; });
+
+// ---------- ukuran layar ----------
+let W, H, dpr, S, cw, ch, cols, rows, zb, pick, atlas, aw, ah, ox, oy, glow;
+function size() {
+  dpr = Math.min(devicePixelRatio || 1, 3);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W*dpr; cv.height = H*dpr;
+  S = Math.min(W*.96/1.06, H*.9/1.42);
+  ch = Math.max(5, S/60); cw = ch*.62;
+  cols = Math.ceil(W/cw); rows = Math.ceil(H/ch);
+  zb = new Float32Array(cols*rows); pick = new Int32Array(cols*rows);
+  ox = W/2; oy = H/2 + S*.49;
+  aw = Math.ceil(cw*dpr*1.5); ah = Math.ceil(ch*dpr*1.3);
+  atlas = document.createElement('canvas');
+  atlas.width = aw*CH.length; atlas.height = ah*COL.length*LV;
+  const a = atlas.getContext('2d');
+  a.font = `bold ${ch*dpr}px ${FONT}`; a.textAlign = 'center'; a.textBaseline = 'middle';
+  COL.forEach((c,ci) => { for (let l = 0; l < LV; l++) {
+    const m = .22 + .98*l/(LV-1), hi = Math.max(0, m-.95)*160;
+    a.fillStyle = `rgb(${c.map(v => Math.min(255, v*m + hi)|0)})`;
+    for (let k = 0; k < CH.length; k++) a.fillText(CH[k], (k+.5)*aw, (ci*LV + l + .5)*ah);
+  }});
+  glow = document.createElement('canvas'); glow.width = glow.height = 64;
+  const q = glow.getContext('2d'), r = q.createRadialGradient(32,32,0,32,32,32);
+  r.addColorStop(0,'rgba(255,214,120,.55)'); r.addColorStop(.35,'rgba(255,190,80,.16)'); r.addColorStop(1,'rgba(255,180,60,0)');
+  q.fillStyle = r; q.fillRect(0,0,64,64);
+}
+
+// ---------- kembang api di belakang pohon ----------
+const FW = [[255,92,104],[255,205,92],[110,226,140],[120,160,255],[255,150,225],[235,240,255]];
+const hash = n => { const v = Math.sin(n*127.1 + 11.7)*43758.5453; return v - Math.floor(v); };
+function fireworks(t) {
+  const START = .3, GAP = .6, RISE = 1, LIFE = 2.6;
+  g.font = `bold ${ch*1.35}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  // huruf ditempel ke grid, dan dilewati kalau tertutup pohon
+  const put = (x, y, s, a) => {
+    const c = x/cw|0, r = y/ch|0;
+    if (a <= .03 || c < 0 || r < 0 || c >= cols || r >= rows || pick[r*cols + c] >= 0) return;
+    g.globalAlpha = Math.min(1, a); g.fillText(s, (c+.5)*cw, (r+.5)*ch);
+  };
+  const lastI = Math.floor((t - START)/GAP);
+  for (let i = Math.max(0, lastI - 5); i <= lastI; i++) {
+    const age = t - START - i*GAP;
+    if (age > RISE + LIFE) continue;
+    // bergantian kiri dan kanan supaya tidak selalu di balik pohon
+    const bx = W*(i%2 ? .6 + .34*hash(i) : .06 + .34*hash(i)), by = H*(.07 + .3*hash(i+50));
+    const col = FW[hash(i+90)*FW.length|0];
+    g.fillStyle = `rgb(${col})`;
+    if (age < RISE) {
+      for (let k = 0; k < 7; k++) {
+        const q = Math.max(0, age - k*.025), e = 1 - Math.pow(1 - q/RISE, 2);
+        put(bx, H*.7 + (by - H*.7)*e, k ? '|' : '^', .8 - k*.11);
+      }
+      continue;
+    }
+    const a = age - RISE, R = Math.min(Math.max(W*.24, 95), H*.27)*(.75 + .5*hash(i+20));
+    if (a < .3) { g.globalAlpha = (1 - a/.3)*.8; g.drawImage(glow, bx-R, by-R, R*2, R*2); }
+    const N = 110, spread = i%3 === 2;
+    for (let k = 0; k < N; k++) {
+      const w = spread ? k/N*TAU : k*2.39996, v = spread ? (k%2 ? 1 : .55) : Math.sqrt((k+.5)/N);
+      g.fillStyle = a < .35 && k%2 ? '#fff' : `rgb(${col})`;
+      const fade = 1.35*(1 - Math.pow(a/LIFE, 2)), tw = a > 1.2 ? .55 + .45*Math.sin(a*18 + k*3) : 1;
+      for (let j = 0; j < 5; j++) {
+        const b = a - j*.07; if (b < 0) break;
+        const d = R*v*(1 - Math.exp(-2.6*b));
+        put(bx + Math.cos(w)*d, by + Math.sin(w)*d + R*.13*b*b, '*+o:.'[j], fade*tw*(1 - j*.15));
+      }
+    }
+  }
+  g.globalAlpha = 1;
+}
+
+// ---------- salju turun ----------
+let clock = 0;
+const flakes = Array.from({length:230}, (_, i) => ({x:rnd(), y:rnd(), z:rnd(), p:rnd()*TAU, front:i%5 < 2 ? 1 : 0}));
+function snow(front) {
+  g.fillStyle = '#e6eeff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const n = Math.min(flakes.length, 90 + W*H/4500);
+  for (const big of [0,1]) {
+    g.font = `${ch*(big ? 1.9 : 1.2)}px ${FONT}`;
+    for (let i = 0; i < n; i++) {
+      const f = flakes[i]; if (f.front !== front || (f.z > .6 ? 1 : 0) !== big) continue;
+      const y = (f.y + clock*(.045 + .075*f.z)) % 1.06 - .03;
+      const x = ((f.x + clock*.006*(1+f.z)) % 1)*W + Math.sin(clock*(.5+f.z*.6) + f.p)*S*.03;
+      g.globalAlpha = .35 + .5*f.z; g.fillText(big ? '*' : i%2 ? '.' : '+', x, y*H);
+    }
+  }
+  g.globalAlpha = 1;
+}
+
+// ---------- gambar satu frame ----------
+// kado jatuh dari atas, lalu memantul dua kali: detik sejak muncul -> tinggi di atas lantai
+function drop(a) {
+  if (a < 1) return 1.7*(1 - a*a);
+  for (const [from,len,h] of [[1,.42,.13],[1.42,.24,.035]]) if (a < from + len) { const q = (a-from)/len; return 4*h*q*(1-q); }
+  return 0;
+}
+const D = 3.4, CP = Math.cos(.17), SP = Math.sin(.17);
+const L = [-.42,.55,.72];
+let ang = 0;
+let shown = 0;
+function render(t) {
+  const bt = t*SPEED; // jam pembentukan pohon
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.globalAlpha = 1; g.fillStyle = '#060b15'; g.fillRect(0,0,W,H);
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const proj = (x,y,z) => {
+    const X = x*ca + z*sa, Z = z*ca - x*sa, dp = Z*CP + y*SP, f = D/(D-dp);
+    return [ox + X*f*S, oy - (y*CP - Z*SP)*f*S, dp];
+  };
+  g.fillStyle = '#b9c8e6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `${Math.max(9,ch*1.1)}px ${FONT}`;
+  for (const s of sky) {
+    g.globalAlpha = .22 + .5*(.5 + .5*Math.sin(t*s.s + s.p));
+    if (s.k < .35) g.fillText('+', s.x*W, s.y*H); else g.fillRect(s.x*W, s.y*H, 1.3, 1.3);
+  }
+  g.fillStyle = '#6f86ad'; g.globalAlpha = .4;
+  for (const [x,z] of floor) { const p = proj(x,-.125,z); g.fillRect(p[0],p[1],1.2,1.2); }
+  g.globalAlpha = 1;
+
+  const fall = [0,0,1,2,3,4,5].map((k,i) => i ? drop(Math.max(0, (bt - 11.4 - k*.42)/SPEED)) : 0);
+  zb.fill(-9); pick.fill(-1);
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i]; if (bt < p.birth) continue;
+    let X, Z;
+    if (p.glow === -1) { X = p.x; Z = p.z; } // bintang selalu menghadap depan
+    else { X = p.x*ca + p.z*sa; Z = p.z*ca - p.x*sa; }
+    const py = p.gift ? p.y + fall[p.gift] : p.y;
+    const dp = Z*CP + py*SP, f = D/(D-dp);
+    const c = (ox + X*f*S)/cw|0, r = Math.floor((oy - (py*CP - Z*SP)*f*S)/ch);
+    if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+    const k = r*cols + c, d = dp + (p.glow > 0 ? .03 : 0);
+    if (d > zb[k]) { zb[k] = d; pick[k] = i; }
+  }
+  snow(0);
+  if (!still) fireworks(t);
+  const lights = []; shown = 0;
+  for (let k = 0; k < pick.length; k++) {
+    if (pick[k] < 0) continue;
+    shown++;
+    const p = P[pick[k]], x = (k%cols + .5)*cw, y = ((k/cols|0) + .5)*ch;
+    let col = p.col, b;
+    if (!p.gift && bt - p.birth < .22) { col = WHITE; b = .95; }
+    else if (p.glow > 0) { b = .55 + .45*Math.sin(t*2.6 + p.glow); if (b > .4) lights.push(x,y,b); }
+    else if (p.glow === -1) b = .85 + .15*Math.sin(t*3);
+    else {
+      const nx = p.nx*ca + p.nz*sa, nz = p.nz*ca - p.nx*sa;
+      b = .24 + .66*Math.max(0, nx*L[0] + p.ny*L[1] + nz*L[2]) + .12*zb[k];
+      if (p.col === GOLD) b += .16;
+    }
+    const l = Math.max(0, Math.min(LV-1, Math.round(b*(LV-1))));
+    g.drawImage(atlas, p.ch*aw, (col*LV + l)*ah, aw, ah, x - aw/dpr/2, y - ah/dpr/2, aw/dpr, ah/dpr);
+  }
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < lights.length; i += 3) { const r = ch*2.6; g.globalAlpha = lights[i+2]*.8; g.drawImage(glow, lights[i]-r, lights[i+1]-r, r*2, r*2); }
+  if (bt > 11) {
+    const a = Math.min(1,(bt-11)/.5), sy = oy - 1.045*CP*S*D/(D-1.045*SP), R = S*.3*(1 + .06*Math.sin(t*3));
+    g.globalAlpha = a; g.drawImage(glow, ox-R, sy-R, R*2, R*2);
+    g.fillStyle = '#ffe9a8'; g.font = `${ch}px ${FONT}`;
+    for (let q = 0; q < 8; q++) for (let j = 0; j < 4; j++) {
+      const w = q*TAU/8, r = S*(.092 + j*.021)*(q%2 ? .82 : 1);
+      g.globalAlpha = a*(.75 - j*.17)*(.65 + .35*Math.sin(t*4 - j + q));
+      g.fillText('|/-\\'[q%4], ox + Math.sin(w)*r, sy - Math.cos(w)*r);
+    }
+  }
+  g.globalCompositeOperation = 'source-over';
+  snow(1);
+
+  g.globalAlpha = 1;
+  hint.style.opacity = t > 24 && t < 32 ? 1 : 0;
+}
+
+// ---------- panel kode berjalan ----------
+const src = document.getElementById('src').textContent.trim().split('\n');
+const lines = document.getElementById('lines'), view = document.getElementById('view'), stat = document.getElementById('stat');
+const esc = v => v.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const RULE = /(\/\/.*$)|('[^']*'|`[^`]*`)|\b(const|let|for|of|if|else|return|function|new|continue|break)\b|\b(\d+\.?\d*|\.\d+)\b|([A-Za-z_]\w*)(?=\()/g;
+function paint(v) {
+  let html = '', at = 0;
+  for (const m of v.matchAll(RULE)) {
+    html += esc(v.slice(at, m.index)) + `<span class="${m[1] ? 'c' : m[2] ? 'q' : m[3] ? 'k' : m[4] ? 'n' : 'f'}">${esc(m[0])}</span>`;
+    at = m.index + m[0].length;
+  }
+  return html + esc(v.slice(at));
+}
+lines.innerHTML = src.map((v,i) => `<div><s>${i+1}</s>${paint(v)}</div>`).join('');
+const rowsEl = lines.children, find = v => src.findIndex(l => l.startsWith(v));
+// baris yang disorot mengikuti bagian pohon yang sedang dibuat: [jam pohon, baris]
+const CUE = [[0,find('// ---------- titik')],[.6,find('// daun')],[5.2,find('// batang')],[5.5,find('// pita emas')],[7.3,find('// bola hias')],[9,find('// lampu kelap')],[9.6,find('// kado')],[11,find('// bintang lima')],[11.4,find('// kado')],[14,find('const sky')]].sort((a,b) => a[1]-b[1]).filter((c,i,a) => !i || c[0] > a[i-1][0]);
+let on = -1, scroll = 0, shownAt = 0;
+function code(t, dt) {
+  const bt = t*SPEED, end = CUE[CUE.length-1];
+  let want = end[1] + (bt - end[0])/SPEED*2.2; // sesudah pohon jadi, kode terus berjalan
+  for (let i = 1; i < CUE.length; i++) if (bt < CUE[i][0]) {
+    const [a,x] = CUE[i-1], [b,y] = CUE[i]; want = x + (y-x)*Math.max(0, bt-a)/(b-a); break;
+  }
+  const k = Math.floor(want) % src.length;
+  if (k !== on) { if (on >= 0) rowsEl[on].className = ''; rowsEl[k].className = 'on'; on = k; }
+  const lh = rowsEl[0].offsetHeight, goal = k*lh - view.clientHeight*.42;
+  scroll += (goal - scroll)*Math.min(1, dt*5);
+  lines.style.transform = `translate3d(0,${-scroll}px,0)`;
+  if (opened && t - shownAt > .25 || t < shownAt) {
+    shownAt = t; stat.textContent = `berjalan · ${shown.toLocaleString('id-ID')} huruf`;
+  }
+}
+
+// ---------- waktu dan sentuhan ----------
+let opened = false, t = still ? 30 : 0, last = 0, vel = SPIN, down = null, moved = 0;
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (now - last < 15) return;
+  const dt = Math.min(.05, (now-last)/1000); last = now;
+  if (!still && opened) t += dt;
+  if (!down) { ang += vel*dt; vel += (SPIN - vel)*Math.min(1, dt*1.5); }
+  clock += dt;
+  render(t); code(t, dt);
+}
+const replay = () => { if (!still) t = 0; };
+cv.addEventListener('pointerdown', e => { down = {x:e.clientX, at:e.timeStamp}; moved = 0; vel = 0; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!down) return;
+  const dx = e.clientX - down.x, dt = Math.max(8, e.timeStamp - down.at)/1000;
+  moved += Math.abs(dx); ang += dx*.009; vel = Math.max(-6, Math.min(6, dx*.009/dt));
+  down = {x:e.clientX, at:e.timeStamp};
+});
+cv.addEventListener('pointerup', () => { if (down && moved < 6) { vel = SPIN; replay(); } down = null; });
+cv.addEventListener('pointercancel', () => { down = null; });
+cv.addEventListener('keydown', e => {
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); replay(); }
+  if (e.key === 'ArrowLeft') vel = -2.5;
+  if (e.key === 'ArrowRight') vel = 2.5;
+});
+// ---------- musik ----------
+const openBtn = document.getElementById('open'), muteBtn = document.getElementById('mute');
+const song = new Audio(); let noSong = false;
+SONGS.forEach((name, i) => {
+  const src = document.createElement('source'); src.src = encodeURIComponent(name) + (SONG_START ? '#t=' + SONG_START : '');
+  if (i === SONGS.length - 1) src.onerror = () => { noSong = true; songLabel(); };
+  song.append(src);
+});
+song.loop = true; song.preload = 'auto'; song.volume = .8;
+let muted = false;
+const songLabel = () => muteBtn.textContent = noSong ? 'lagu.mp4 tidak terbaca' : 'Musik: ' + (muted ? 'mati' : 'nyala');
+openBtn.addEventListener('click', () => {
+  if (opened) return; opened = true;
+  openBtn.classList.add('off'); muteBtn.hidden = false; cv.focus();
+  // audio harus dimulai dari ketukan, aturan semua browser
+  playSong();
+});
+// kalau browser menolak memutar, tampilkan tanda dan coba lagi di ketukan berikutnya
+function playSong() {
+  if (noSong || muted) return;
+  song.play().then(songLabel).catch(err => {
+    console.warn('Lagu gagal diputar:', err);
+    muteBtn.textContent = 'Ketuk untuk musik';
+  });
+}
+addEventListener('pointerdown', e => { if (opened && song.paused && e.target !== muteBtn) playSong(); });
+muteBtn.addEventListener('click', () => {
+  if (song.paused && !muted) { playSong(); return; }
+  muted = !muted; song.muted = muted; songLabel();
+  if (!muted && song.paused) playSong();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!opened) return;
+  if (document.hidden) song.pause();
+  else if (!noSong) song.play().catch(() => {});
+});
+addEventListener('resize', size);
+size(); requestAnimationFrame(tick);
+</script>
+</body>
+</html>
