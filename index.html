@@ -217,6 +217,7 @@ function size() {
   const q = glow.getContext('2d'), r = q.createRadialGradient(32,32,0,32,32,32);
   r.addColorStop(0,'rgba(255,214,120,.55)'); r.addColorStop(.35,'rgba(255,190,80,.16)'); r.addColorStop(1,'rgba(255,180,60,0)');
   q.fillStyle = r; q.fillRect(0,0,64,64);
+  buildForest();
 }
 
 // ---------- kembang api di belakang pohon ----------
@@ -279,6 +280,117 @@ function snow(front) {
     }
   }
   g.globalAlpha = 1;
+}
+
+// ---------- hutan cemara berkabut di latar belakang ----------
+let forestCv, peekCv, peekTree, fogCv;
+function pine(q, x, base, h, fill, ink, fs, seedN) {
+  // siluet gelap dulu, lalu tekstur huruf di atasnya
+  const w = h*.42, tiers = 4;
+  q.fillStyle = fill; q.beginPath();
+  for (let i = 0; i < tiers; i++) {
+    const top = base - h + i*h*.2, bot = base - h*.12 - (tiers-1-i)*h*.13, hw = w*(.45 + i*.2);
+    q.moveTo(x, top); q.lineTo(x + hw, bot); q.lineTo(x - hw, bot); q.closePath();
+  }
+  q.rect(x - w*.06, base - h*.14, w*.12, h*.14);
+  q.fill();
+  q.fillStyle = ink; q.font = `${fs}px ${FONT}`; q.textAlign = 'center'; q.textBaseline = 'middle';
+  const cwf = fs*.62, n = Math.floor(h*.86/fs);
+  for (let r = 0; r < n; r++) {
+    const y = base - h + (r + .6)*fs, k = (r/n), tier = Math.min(3, Math.floor(k*4));
+    const local = (k*4 - tier), hw = w*(.12 + .33*local + tier*.12)*.9, m = Math.max(0, Math.floor(hw/cwf));
+    for (let c = -m; c <= m; c++) {
+      const v = hash(seedN*31 + r*7 + c);
+      q.fillText(r === 0 && c === 0 ? '^' : c === -m ? '/' : c === m ? '\\' : v < .4 ? '*' : v < .7 ? '^' : '.', x + c*cwf, y);
+    }
+  }
+  q.fillText('||', x, base - h*.06);
+}
+function buildForest() {
+  forestCv = document.createElement('canvas'); forestCv.width = W*dpr; forestCv.height = H*dpr;
+  const q = forestCv.getContext('2d'); q.scale(dpr, dpr);
+  const base = oy - S*.08, fs = Math.max(6, ch*.9);
+  // lapis jauh: kecil dan pudar
+  for (let i = 0; i < 26; i++) {
+    const x = (i + hash(i+300)*.8 - .4)/25*W, h = S*(.12 + .1*hash(i+310));
+    pine(q, x, base - S*.05, h, '#0b1524', 'rgba(80,110,140,.22)', fs*.8, i+1);
+  }
+  // kabut di antara dua lapis
+  let gr = q.createLinearGradient(0, base - S*.3, 0, base);
+  gr.addColorStop(0, 'rgba(150,175,210,0)'); gr.addColorStop(1, 'rgba(150,175,210,.10)');
+  q.fillStyle = gr; q.fillRect(0, base - S*.3, W, S*.3);
+  // lapis dekat: lebih besar, tidak tepat di belakang pohon utama
+  const near = [];
+  for (let i = 0; i < 14; i++) {
+    let x = (i + hash(i+400)*.7 - .35)/13*W;
+    if (Math.abs(x - ox) < S*.3) continue;
+    near.push({x, h: S*(.2 + .14*hash(i+410)), i});
+  }
+  // satu pohon di sisi kiri untuk tempat Santa mengintip
+  near.sort((a,b) => Math.abs(a.x - W*.17) - Math.abs(b.x - W*.17));
+  peekTree = near.shift();
+  if (peekTree) peekTree.h = Math.max(peekTree.h, S*.27);
+  for (const t of near) pine(q, t.x, base, t.h, '#0d1a2a', 'rgba(90,130,150,.28)', fs, t.i+50);
+  // kabut tebal di kaki hutan, menyatu dengan langit malam
+  gr = q.createLinearGradient(0, base - S*.2, 0, base + S*.16);
+  gr.addColorStop(0, 'rgba(160,185,215,0)'); gr.addColorStop(.5, 'rgba(160,185,215,.08)');
+  gr.addColorStop(.62, 'rgba(120,140,170,.07)'); gr.addColorStop(1, 'rgba(6,11,21,1)');
+  q.fillStyle = gr; q.fillRect(0, base - S*.2, W, S*.36);
+  q.fillStyle = '#060b15'; q.fillRect(0, base + S*.16, W, H);
+  if (peekTree) {
+    peekCv = document.createElement('canvas'); peekCv.width = W*dpr; peekCv.height = H*dpr;
+    const pq = peekCv.getContext('2d'); pq.scale(dpr, dpr);
+    pine(pq, peekTree.x, base, peekTree.h, '#0d1a2a', 'rgba(90,130,150,.3)', fs, 999);
+    peekTree.base = base;
+  }
+  fogCv = document.createElement('canvas'); fogCv.width = 256; fogCv.height = 64;
+  const f = fogCv.getContext('2d'), rg = f.createRadialGradient(128,32,0,128,32,128);
+  rg.addColorStop(0,'rgba(170,190,220,.5)'); rg.addColorStop(1,'rgba(170,190,220,0)');
+  f.setTransform(1,0,0,.25,0,24); f.fillStyle = rg; f.fillRect(0,0,256,256);
+}
+// Santa mengintip dari balik cemara (easter egg): ketuk kepalanya!
+const PEEK = [[' _*', ' rw'], ['/__\\', 'rrrr'], ['(oo)', 'kwwk']];
+let peekBox = null, caughtAt = -99;
+function forest() {
+  g.globalAlpha = 1; g.drawImage(forestCv, 0, 0, W, H);
+  // kabut bergerak pelan
+  const base = peekTree ? peekTree.base : oy - S*.08;
+  for (let i = 0; i < 5; i++) {
+    const w = W*.7, x = ((clock*(4 + i*1.5) + i*W*.37) % (W + w)) - w, y = base - S*(.02 + .07*(i%3));
+    g.globalAlpha = .12 + .05*Math.sin(clock*.3 + i); g.drawImage(fogCv, x, y - S*.06, w, S*.12);
+  }
+  peekBox = null;
+  if (!peekTree) { g.globalAlpha = 1; return; }
+  const P = 13, ph = (clock + 6) % P, since = clock - caughtAt;
+  let e = ph < 8 ? 0 : ph < 8.6 ? (ph-8)/.6 : ph < 10.6 ? 1 : ph < 11.2 ? 1 - (ph-10.6)/.6 : 0;
+  if (since < 2.5) e = 0;
+  e = e*e*(3 - 2*e);
+  if (e > 0) {
+    const fs = Math.max(14, ch*2.6), cwf = fs*.62, headW = cwf*4, hy = peekTree.base - peekTree.h*.5;
+    const hx = peekTree.x + peekTree.h*.19 - headW + e*headW*.95;
+    g.font = `bold ${fs}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.globalAlpha = .9;
+    PEEK.forEach(([txt, col], r) => { for (let c = 0; c < txt.length; c++) if (txt[c] !== ' ') {
+      g.fillStyle = SCOL[col[c]]; g.fillText(txt[c], hx + c*cwf, hy + (r-1)*fs);
+    }});
+    // mata melirik
+    if (Math.sin(clock*3) > .6) { g.fillStyle = '#0d1a2a'; g.fillRect(hx + cwf*1.05, hy + fs*.75, cwf*1.9, fs*.25); }
+    if (e > .5) peekBox = [hx - fs, hy - fs*2, cwf*4 + fs*2, fs*4];
+  }
+  g.globalAlpha = 1; g.drawImage(peekCv, 0, 0, W, H);
+  if (since < 2.5) {
+    g.globalAlpha = Math.min(1, (2.5 - since)*2); g.fillStyle = '#ffe2a0';
+    g.font = `bold ${Math.max(11, ch*1.6)}px ${FONT}`; g.textAlign = 'center';
+    g.fillText('Ketahuan! Ho ho ho!', Math.max(W*.2, peekTree.x + S*.05), peekTree.base - peekTree.h - ch*2 - since*ch*2);
+  }
+  g.globalAlpha = 1;
+}
+function tapPeek(x, y) {
+  const b = peekBox;
+  if (!b || x < b[0] || x > b[0] + b[2] || y < b[1] || y > b[1] + b[3]) return false;
+  caughtAt = clock;
+  [.12, .24, .36].forEach((v, i) => setTimeout(() => callSanta(H*v), i*350));
+  return true;
 }
 
 // ---------- Santa terbang (ketuk layar) ----------
@@ -363,6 +475,7 @@ function render(t) {
     g.globalAlpha = .22 + .5*(.5 + .5*Math.sin(t*s.s + s.p));
     if (s.k < .35) g.fillText('+', s.x*W, s.y*H); else g.fillRect(s.x*W, s.y*H, 1.3, 1.3);
   }
+  forest();
   g.fillStyle = '#6f86ad'; g.globalAlpha = .4;
   for (const [x,z] of floor) { const p = proj(x,-.125,z); g.fillRect(p[0],p[1],1.2,1.2); }
   g.globalAlpha = 1;
@@ -467,7 +580,10 @@ cv.addEventListener('pointermove', e => {
   moved += Math.abs(dx); ang += dx*.009; vel = Math.max(-6, Math.min(6, dx*.009/dt));
   down = {x:e.clientX, at:e.timeStamp};
 });
-cv.addEventListener('pointerup', e => { if (down && moved < 6) { vel = SPIN; callSanta(e.clientY); } down = null; });
+cv.addEventListener('pointerup', e => {
+  if (down && moved < 6) { const r = cv.getBoundingClientRect(); vel = SPIN; if (!tapPeek(e.clientX - r.left, e.clientY - r.top)) callSanta(e.clientY - r.top); }
+  down = null;
+});
 cv.addEventListener('pointercancel', () => { down = null; });
 cv.addEventListener('keydown', e => {
   if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); callSanta(H*(.12 + Math.random()*.3)); }
