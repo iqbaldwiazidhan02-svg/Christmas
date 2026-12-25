@@ -571,6 +571,7 @@ function tick(now) {
   if (!down) { ang += vel*dt; vel += (SPIN - vel)*Math.min(1, dt*1.5); }
   clock += dt;
   render(t); code(t, dt);
+  if (window.snowPlay) snowPlay.frame(dt); // main salju (snow-play.js)
 }
 const replay = () => { if (!still) t = 0; };
 cv.addEventListener('pointerdown', e => { down = {x:e.clientX, at:e.timeStamp}; moved = 0; vel = 0; cv.setPointerCapture(e.pointerId); });
@@ -630,5 +631,6 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('resize', size);
 size(); requestAnimationFrame(tick);
 </script>
+<script src="snow-play.js"></script>
 </body>
 </html>
